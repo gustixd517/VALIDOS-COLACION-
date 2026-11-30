@@ -513,7 +513,7 @@
 
         function populateSelects() {
             studentSelect.innerHTML = '<option value="" disabled selected class="bg-zinc-900 text-zinc-500">Seleccione un egresado...</option>';
-            filterStudent.innerHTML = '<option value="ALL" class="bg-zinc-900">Todos los Egresados (25)</option>';
+            filterStudent.innerHTML = '<option value="ALL" class="bg-obsidian-900">Todos los Egresados (25)</option>';
 
             LOCKED_GRADUATES.forEach(graduate => {
                 const opt = document.createElement('option');
@@ -550,7 +550,7 @@
             const current = getCountForGraduate(selected);
             const available = FIXED_LIMIT_PER_STUDENT - current;
             
-            studentQuotaCount.textContent = `${current} / 10 (Libres:${available})`;
+            studentQuotaCount.textContent = `${current} / 10 (Libres: ${available})`;
 
             if (available <= 0) {
                 studentQuotaCount.className = 'font-bold text-purple-400 font-mono';
@@ -584,7 +584,25 @@
 
             const duplicateCi = guests.find(g => cleanCi(g.ci) === rawCi);
             if (duplicateCi) {
-                showFeedback(`La Cédula "${rawCi}" ya está registrada para ${duplicateCi.name} (${duplicateCi.student}).`, 'error'); return; }  submitBtn.disabled = true;  try { // Guardar en Firestore await addDoc(guestsCollectionRef, { student: selectedStudent, name: guestName, ci: rawCi, createdAt: new Date().toISOString() });  guestNameInput.value = ''; guestCiInput.value = ''; handleLiveCiValidation(); showFeedback(`¡Éxito! Válido ${guestName} registrado en la nube.`, 'success');
+                showFeedback(`La Cédula "${rawCi}" ya está registrada para ${duplicateCi.name} (${duplicateCi.student}).`, 'error');
+                return;
+            }
+
+            submitBtn.disabled = true;
+
+            try {
+                // Guardar en Firestore
+                await addDoc(guestsCollectionRef, {
+                    student: selectedStudent,
+                    name: guestName,
+                    ci: rawCi,
+                    createdAt: new Date().toISOString()
+                });
+
+                guestNameInput.value = '';
+                guestCiInput.value = '';
+                handleLiveCiValidation();
+                showFeedback(`¡Éxito! Válido ${guestName} registrado en la nube.`, 'success');
                 triggerCardAnimation(selectedStudent);
 
             } catch (err) {
@@ -657,4 +675,143 @@
                     <td class="py-3.5 px-4 font-mono text-zinc-300">${escapeHtml(guest.ci || '')}</td>
                     <td class="py-3.5 px-4 text-zinc-400">
                         <span class="px-2.5 py-1 rounded-md bg-white/5 border border-white/10 text-zinc-300 font-medium">
-                            ${escapeHtml
+                            ${escapeHtml(guest.student || '')}
+                        </span>
+                    </td>
+                `;
+                guestsTableBody.appendChild(tr);
+
+                const mCard = document.createElement('div');
+                mCard.className = "p-3.5 rounded-xl bg-obsidian-950 border border-white/10 flex items-center justify-between";
+                mCard.innerHTML = `
+                    <div class="space-y-1">
+                        <div class="flex items-center gap-2">
+                            <span class="font-mono text-xs text-purple-400 font-bold">#${index + 1}</span>
+                            <p class="font-bold text-white text-sm">${escapeHtml(guest.name || '')}</p>
+                        </div>
+                        <p class="text-xs font-mono text-zinc-400">C.I.: ${escapeHtml(guest.ci || '')}</p>
+                        <p class="text-[11px] text-zinc-500"><i class="fa-solid fa-user-graduate mr-1"></i>${escapeHtml(guest.student || '')}</p>
+                    </div>
+                `;
+                guestsMobileList.appendChild(mCard);
+            });
+        }
+
+        function renderStudentsGrid() {
+            studentsGrid.innerHTML = '';
+
+            const filteredGraduates = LOCKED_GRADUATES.filter(student => {
+                const count = getCountForGraduate(student);
+                if (quotaFilterMode === 'AVAILABLE') return count < FIXED_LIMIT_PER_STUDENT;
+                if (quotaFilterMode === 'FULL') return count >= FIXED_LIMIT_PER_STUDENT;
+                return true;
+            });
+
+            if (filteredGraduates.length === 0) {
+                studentsGrid.innerHTML = `<p class="text-xs text-zinc-500 col-span-3 text-center py-4">No se encontraron egresados con este filtro de cupo.</p>`;
+                return;
+            }
+
+            filteredGraduates.forEach(student => {
+                const count = getCountForGraduate(student);
+                const isFull = count >= FIXED_LIMIT_PER_STUDENT;
+                const percent = Math.min(100, Math.round((count / FIXED_LIMIT_PER_STUDENT) * 100));
+
+                let badgeColor = "bg-blue-500/10 text-blue-400 border-blue-500/20";
+                let barColor = "bg-gradient-to-r from-blue-500 to-purple-500";
+
+                if (isFull) {
+                    badgeColor = "bg-purple-500/20 text-purple-300 border-purple-500/40";
+                    barColor = "bg-purple-500";
+                } else if (count >= 8) {
+                    badgeColor = "bg-blue-500/20 text-blue-300 border-blue-500/30";
+                    barColor = "bg-blue-400";
+                }
+
+                const card = document.createElement('div');
+                card.dataset.studentCard = student;
+                card.className = "p-3 rounded-xl bg-obsidian-950 border border-white/10 hover:border-white/30 transition-all cursor-pointer group";
+                
+                card.addEventListener('click', () => {
+                    filterStudent.value = student;
+                    renderGuestsTable();
+                    filterStudent.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                });
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                        <p class="font-semibold text-xs text-zinc-200 group-hover:text-purple-300 transition-colors truncate" title="${escapeHtml(student)}">
+                            ${escapeHtml(student)}
+                        </p>
+                        <span class="text-[10px] px-2 py-0.5 rounded border font-mono ${badgeColor}">
+                            ${count}/10
+                        </span>
+                    </div>
+                    <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                        <div class="h-full ${barColor} transition-all duration-300" style="width: ${percent}%"></div>
+                    </div>
+                `;
+                studentsGrid.appendChild(card);
+            });
+        }
+
+        function exportToCSV() {
+            if (guests.length === 0) {
+                alert('No hay válidos registrados para exportar.');
+                return;
+            }
+
+            let csvContent = "\uFEFF";
+            csvContent += "N,Egresado_Responsable,Nombre_Valido,Cedula_Identidad,Fecha_Registro\n";
+
+            const sorted = [...guests].sort((a, b) => (a.student || '').localeCompare(b.student || '') || (a.name || '').localeCompare(b.name || ''));
+
+            sorted.forEach((g, index) => {
+                const dateStr = g.createdAt ? new Date(g.createdAt).toLocaleString('es-PY') : '-';
+                const row = [
+                    index + 1,
+                    `"${(g.student || '').replace(/"/g, '""')}"`,
+                    `"${(g.name || '').replace(/"/g, '""')}"`,
+                    `"${(g.ci || '').replace(/"/g, '""')}"`,
+                    `"${dateStr}"`
+                ];
+                csvContent += row.join(",") + "\n";
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", `Lista_Validos_KAOS_2026.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function showFeedback(msg, type) {
+            formFeedback.textContent = msg;
+            formFeedback.classList.remove('hidden', 'bg-red-950/60', 'text-red-200', 'border-red-500/40', 'bg-emerald-950/60', 'text-emerald-200', 'border-emerald-500/40');
+
+            if (type === 'error') {
+                formFeedback.classList.add('bg-red-950/60', 'text-red-200', 'border-red-500/40');
+            } else {
+                formFeedback.classList.add('bg-emerald-950/60', 'text-emerald-200', 'border-emerald-500/40');
+            }
+
+            setTimeout(() => {
+                formFeedback.classList.add('hidden');
+            }, 5000);
+        }
+
+        function escapeHtml(str) {
+            return (str || '')
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
+```[cite: 2]
